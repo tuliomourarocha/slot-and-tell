@@ -40,8 +40,10 @@ jobs:
 
   # Suíte pgTAP do banco (supabase/tests/database/*.test.sql, inclui o motor
   # de disponibilidade da issue #7). Roda a mesma sequência do desenvolvimento
-  # local (`supabase db reset && supabase test db`) sobre a stack dockerizada
-  # do runner; qualquer assert quebrado falha o job.
+  # local (`supabase start && supabase db reset && supabase test db`) sobre a
+  # stack dockerizada do runner; qualquer assert quebrado falha o job.
+  # `supabase start` é obrigatório: db reset/test db exigem a stack ativa
+  # ("supabase start is not running" caso contrário).
   pgtap:
     name: pgTAP
     runs-on: ubuntu-latest
@@ -54,6 +56,9 @@ jobs:
         uses: supabase/setup-cli@v1
         with:
           version: v2.110.0
+
+      - name: Start local stack
+        run: supabase start
 
       - name: Apply migrations and seed
         run: supabase db reset
