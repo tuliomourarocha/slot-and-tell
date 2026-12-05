@@ -9,7 +9,7 @@
 -- Transacional e repetível: BEGIN ... ROLLBACK após finish().
 begin;
 
-select plan(8);
+select plan(9);
 
 create function pg_temp.as_user(p_sub uuid, p_sql text)
 returns jsonb
@@ -35,7 +35,7 @@ select is(
      from pg_proc p
     where p.proname = 'list_my_memberships'
       and p.prosecdef
-      and p.proconfig @> array['search_path = \'\'']
+      and p.proconfig @> array['search_path=""']
       and p.prorettype = 'record'::regtype),
   1,
   'list_my_memberships é SECURITY DEFINER com search_path vazio'
@@ -43,24 +43,39 @@ select is(
 
 select is(
   (select count(*)::int
-     from information_schema.role_function_grants
-    where routine_name = 'list_my_memberships'
-      and grantee in ('anon', 'public')),
+     from pg_proc p,
+          aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a,
+          pg_roles r
+    where p.proname = 'list_my_memberships'
+      and r.oid = a.grantee
+      and r.rolname in ('anon', 'public')),
   0,
   'EXECUTE de list_my_memberships negado a anon/public'
 );
 
 select is(
   (select count(*)::int
-     from information_schema.role_function_grants
-    where routine_name = 'list_my_memberships'
-      and grantee = 'authenticated'),
+     from pg_proc p
+    where p.proname = 'list_my_memberships'
+      and has_function_privilege('authenticated', p.oid, 'EXECUTE')),
   1,
   'EXECUTE de list_my_memberships concedido a authenticated'
 );
 
 -- ---------------------------------------------------------------------------
--- 2 · Admin da barbearia (vínculo único) vê exatamente a própria linha
+-- 2 · Sem usuário logado: função não retorna nenhuma linha
+-- (antes de qualquer simulação as_user: claims JWT definidos com
+-- set_config(..., is_local) persistem até o fim da transação e poluem uma
+-- sonda direta posterior)
+-- ---------------------------------------------------------------------------
+select is(
+  (select count(*)::int from public.list_my_memberships()),
+  0,
+  'sessão sem usuário (postgres) não vê vínculo algum'
+);
+
+-- ---------------------------------------------------------------------------
+-- 3 · Admin da barbearia (vínculo único) vê exatamente a própria linha
 -- ---------------------------------------------------------------------------
 select is(
   pg_temp.as_user(
@@ -92,16 +107,7 @@ select is(
 );
 
 -- ---------------------------------------------------------------------------
--- 4 · Sem usuário logado: função não retorna nenhuma linha
--- ---------------------------------------------------------------------------
-select is(
-  (select count(*)::int from public.list_my_memberships()),
-  0,
-  'sessão sem usuário (postgres) não vê vínculo algum'
-);
-
--- ---------------------------------------------------------------------------
--- 5 · Isolamento cross-tenant: RPC nunca devolve vínculo de outra empresa
+-- 4 · Isolamento cross-tenant: RPC nunca devolve vínculo de outra empresa
 -- ---------------------------------------------------------------------------
 select is(
   pg_temp.as_user(
@@ -118,9 +124,11 @@ select is(
 select is(
   pg_temp.as_user(
     'aaaaaaaa-0000-4000-8000-000000000002'::uuid,
-    $q$select count(*) filter (where role <> 'receptionist') from public.list_my_memberships()$q$
+    $q$select jsonb_build_object(
+      'non_receptionist', count(*) filter (where role <> 'receptionist')
+    ) from public.list_my_memberships()$q$
   ),
-  0::int,
+  '{"non_receptionist":0}'::jsonb,
   'recepção não lê memberships via tabela direta, mas vê o próprio vínculo pela RPC'
 );
 

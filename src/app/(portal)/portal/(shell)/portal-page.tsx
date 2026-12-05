@@ -9,11 +9,12 @@ import {
   getSession,
   listMemberships,
 } from "@/modules/auth";
+import type { Membership } from "@/modules/auth";
 
 interface PortalPageProps {
   /** id da área em PORTAL_AREAS (ex.: "agenda", "servicos"). */
   area: string;
-  children: ReactNode;
+  children: ReactNode | ((context: { membership: Membership }) => ReactNode);
 }
 
 // Guarda fina de cada página de área: papel validado no servidor contra a
@@ -29,6 +30,13 @@ export default async function PortalPage({ area, children }: PortalPageProps) {
   if (!canAccessArea(active.role, area)) {
     const areaLabel = PORTAL_AREAS.find((entry) => entry.id === area)?.label;
     return areaLabel ? <ForbiddenState areaLabel={areaLabel} /> : <ForbiddenState />;
+  }
+
+  // Páginas que precisam da empresa ativa (ex.: agenda) recebem o vínculo por
+  // função — uma única resolução de sessão/vínculos por request. As demais
+  // continuam recebendo conteúdo estático como antes.
+  if (typeof children === "function") {
+    return <>{await children({ membership: active })}</>;
   }
 
   return <>{children}</>;

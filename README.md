@@ -83,6 +83,7 @@ Migrations versionadas em `supabase/migrations/` e seed de desenvolvimento em `s
 | `weekly_availability` / `schedule_exceptions` | Expediente e pausas em hora local; folgas, bloqueios e turnos extras por data |
 | `customers` | Nome opcional, contato E.164 único por empresa |
 | `appointments` | Reservas em `timestamptz` com `tstzrange '[)'`, snapshots de serviço e exclusão GiST contra overlap de reservas ativas (`pending`/`confirmed`) |
+| `list_available_slots()` / `available_windows()` | Motor de disponibilidade (issue #7): slots efetivamente disponíveis — passo alinhado ao relógio local, antecedência mínima, horizonte em dias locais; fonte única para portal e agente |
 | `audit_events` | Trilha append-only de mutações |
 
 Isolamento entre tenants é garantido no banco por FKs compostas `(tenant_id, id)`: uma reserva ou vínculo jamais referencia cliente, profissional ou serviço de outra empresa.
@@ -115,7 +116,7 @@ Matriz (tenant = linha da própria empresa; `S` select, `I` insert, `U` update, 
 
 A agenda do profissional é somente leitura até a RPC transacional da agenda (decisão D3 da issue #3).
 
-**Convenção para RPCs privilegiadas (futuras):** `security invoker` por padrão, chamar `public.assert_tenant_role(...)` no início com os papéis permitidos, e conceder `EXECUTE` individualmente a `authenticated`. Nenhuma função é executável por `anon` ou `PUBLIC`.
+**Convenção para RPCs privilegiadas (futuras):** `security invoker` por padrão, chamar `public.assert_tenant_role(...)` no início com os papéis permitidos, e conceder `EXECUTE` individualmente a `authenticated`. Nenhuma função é executável por `anon` ou `PUBLIC`. Primeira RPC a seguir a convenção: `public.list_available_slots(tenant, serviço[, profissional, instant])` (issue #7) — devolve os horários efetivamente disponíveis (passo do tenant no relógio local, antecedência mínima, horizonte em dias locais, `[)` adjacente a reservas) e o núcleo `available_windows()` será reutilizado pela RPC transacional da agenda para revalidar criações.
 
 Verificação: `supabase/tests/database/rls_isolation.test.sql` cobre acesso cruzado por ID direto (SELECT/UPDATE/INSERT e mudança de `tenant_id`) entre a barbearia e a clínica nos dois sentidos, gates por papel e sessão sem usuário. Teste de API/rota Next.js com sessão real fica para o portal/login (#2/#5).
 
@@ -155,6 +156,7 @@ supabase test db        # pgTAP: supabase/tests/database/*.test.sql
 
 - `schema_seed.test.sql` (30 asserts, `plan(30)`) — DoD da issue #6: estrutura das 10 tabelas, seed com 2 empresas em BRL/`America/Sao_Paulo`, rejeição de FK cruzada entre tenants, overlap em reservas ativas, adjacência `[)`, `trigger updated_at`, unicidade de contato por empresa, snapshot de duração, trilha `audit_events` imutável (UPDATE, DELETE e TRUNCATE rejeitados), RLS habilitado nas 10 tabelas, sonda real como `anon` e `EXECUTE` negado a `PUBLIC`. Idempotência do seed não é coberta pelo pgTAP (ver verificação manual abaixo).
 - `rls_isolation.test.sql` (48 asserts, `plan(48)`) — issue #3: catálogo de políticas/grants/helpers, acesso cruzado por ID entre barbearia e clínica nos dois sentidos, gates por papel e sessão sem `auth.uid()`.
+- `slots_engine.test.sql` (45 asserts, `plan(45)`) — issue #7: motor de disponibilidade ponta a ponta — os 12 cenários do PRD (pausa, reserva adjacente `[)`, folga, bloqueio parcial, turno extra, antecedência mínima, habilitação, arquivamento, passo no relógio local, horizonte de dias locais, instants como `timestamptz`, DST em `America/New_York` nos dois sentidos), força do papel `professional` ao próprio vínculo, isolamento entre tenants, `LIMIT 500` e ordenação. Fixtures sem dependência da data de hoje: âncora em uma segunda-feira futura (`pg_temp.next_monday()`) e nos próximos domingos de transição de DST; `p_from_ts` sempre explícito. Um cenário ancora no seed (barbearia passo 15, Diego/Corte) com reserva inserida na transação: 10:00–10:40 reservada → 10:40 oferecido.
 
 Os testes são **transacionais e repetíveis**: cada arquivo abre `BEGIN` e encerra com `ROLLBACK` após `finish()`, então nenhum insert/update dos testes persiste — `supabase test db` pode rodar em sequência sem `db reset` no meio.
 
