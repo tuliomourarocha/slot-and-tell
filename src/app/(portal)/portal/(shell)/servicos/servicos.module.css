@@ -1,0 +1,261 @@
+/* Serviços do portal (issue #9): catálogo, criação, edição, arquivamento e
+   profissionais habilitados. Tokens herdados de globals.css — sem paleta nova.
+   Assinatura: lista de cards de serviço + seção de arquivados. */
+.page {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 900px;
+  margin: 0 auto;
+  padding: var(--space-4) var(--space-6);
+}
+
+.page h1 {
+  margin: 0 0 var(--space-2);
+  font-size: 1.5rem;
+}
+
+.section {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.section h2 {
+  margin: 0;
+  font-size: 1.125rem;
+  color: var(--muted);
+}
+
+.card {
+  display: grid;
+  gap: var(--space-2);
+  background: var(--paper);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--space-4);
+}
+
+.cardHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.cardHeader h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.cardHeader p {
+  margin: var(--space-1) 0 0;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.meta {
+  display: flex;
+  gap: var(--space-3);
+  font-size: 0.875rem;
+  color: var(--ink);
+}
+
+.meta span {
+  white-space: nowrap;
+}
+
+.actions {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  margin-top: var(--space-2);
+}
+
+.form {
+  display: grid;
+  gap: var(--space-3);
+  background: var(--paper);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--space-4);
+}
+
+.field {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.field label {
+  font-size: 0.875rem;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.input,
+.textarea,
+.select {
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+}
+
+.input[aria-invalid="true"],
+.textarea[aria-invalid="true"],
+.select[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+.field input[type="number"] {
+  width: auto;
+  max-width: 140px;
+}
+
+.error {
+  color: var(--danger);
+  font-size: 0.875rem;
+  margin: 0;
+  role: alert;
+}
+
+.submit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: var(--paper);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity 150ms ease;
+}
+
+.submit:hover {
+  opacity: 0.9;
+}
+
+.submit[disabled] {
+  cursor: progress;
+  opacity: 0.7;
+}
+
+.spinner {
+  width: 16px;
+  height: 16px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: spin 700ms linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.button {
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+  transition: opacity 150ms ease;
+}
+
+.button:hover {
+  opacity: 0.9;
+}
+
+.button[disabled] {
+  cursor: progress;
+  opacity: 0.7;
+}
+
+.buttonDanger {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.buttonDanger:hover {
+  background: var(--danger);
+  color: var(--paper);
+}
+
+.editButton {
+  background: none;
+  border: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+  padding: 0;
+  text-decoration: underline;
+}
+
+.editButton:hover {
+  opacity: 0.9;
+}
+
+.archivedRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  background: var(--paper);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.archivedRow span {
+  color: var(--muted);
+}
+
+.fieldset {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--space-3);
+  margin: 0;
+}
+
+.legend {
+  font-size: 0.875rem;
+  color: var(--muted);
+  font-weight: 600;
+  padding: 0 var(--space-1);
+}
+
+.group {
+  display: grid;
+  gap: var(--space-1);
+  margin-top: var(--space-2);
+}
+
+.group label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 0.9375rem;
+  cursor: pointer;
+}
+
+.group input[type="checkbox"] {
+  width: auto;
+  margin: 0;
+}
+
+.hint {
+  margin: 0 0 var(--space-2);
+  font-size: 0.875rem;
+  color: var(--muted);
+}

@@ -8,10 +8,24 @@ export type {
   ProfessionalSummary,
   TenantSchedulingSettings,
 } from "./domain/catalog";
+export type { ManagedService } from "./application/write-catalog";
+export type { ServiceDraft } from "./domain/service";
+export { parseServiceDraft, ServiceDraftError } from "./domain/service";
 
-// Application — leituras mínimas (somente SELECT, RLS no banco)
+// Application — leituras (somente SELECT, RLS no banco)
 export {
   listActiveServices,
   listProfessionalsForService,
   getTenantSchedulingSettings,
 } from "./application/read-catalog";
+
+// Application — escritas e leituras de gestão (issue #9)
+export {
+  createService,
+  updateService,
+  setServiceArchived,
+  setServiceProfessionals,
+  listManagedServices,
+  listTenantProfessionals,
+  listServiceProfessionalLinks,
+} from "./application/write-catalog";
