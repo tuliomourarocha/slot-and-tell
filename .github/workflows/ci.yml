@@ -9,6 +9,7 @@ on:
 
 jobs:
   ci:
+    name: Lint, typecheck and test
     runs-on: ubuntu-latest
 
     steps:
