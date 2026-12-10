@@ -43,6 +43,18 @@ export type ProfessionalRow = {
   active: boolean;
 };
 
+export type ProfessionalInsert = {
+  id?: string;
+  tenant_id: string;
+  name: string;
+  active?: boolean;
+};
+
+export type ProfessionalUpdate = {
+  name?: string;
+  active?: boolean;
+};
+
 export type ProfessionalServiceRow = {
   id: string;
   tenant_id: string;
@@ -76,8 +88,8 @@ export interface CatalogDatabase {
       };
       professionals: {
         Row: ProfessionalRow;
-        Insert: never;
-        Update: never;
+        Insert: ProfessionalInsert;
+        Update: ProfessionalUpdate;
         Relationships: [];
       };
       professional_services: {
@@ -102,6 +114,25 @@ export interface CatalogDatabase {
           p_service_id: string;
           p_professional_ids: string[];
         };
+        Returns: null;
+      };
+      /** E-mail da conta Auth vinculada a cada profissional (issue #11, T1). */
+      list_professional_memberships: {
+        Args: { p_tenant_id: string };
+        Returns: {
+          professional_id: string;
+          user_id: string;
+          email: string | null;
+        }[];
+      };
+      /** Vincula conta Auth existente (por e-mail) como login do profissional (issue #11). */
+      link_professional_membership: {
+        Args: { p_tenant_id: string; p_professional_id: string; p_email: string };
+        Returns: null;
+      };
+      /** Desvincula o login do profissional; idempotente (issue #11). */
+      unlink_professional_membership: {
+        Args: { p_tenant_id: string; p_professional_id: string };
         Returns: null;
       };
     };

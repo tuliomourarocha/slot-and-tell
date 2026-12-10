@@ -10,6 +10,7 @@ import {
   listActiveServices,
   listProfessionalsForService,
 } from "@/modules/catalog";
+import { resolveAgendaScope } from "@/modules/auth";
 import type { Membership } from "@/modules/auth";
 import type { ProfessionalSummary } from "@/modules/catalog";
 
@@ -67,6 +68,27 @@ async function AgendaContent({ membership, params }: AgendaContentProps) {
     );
   }
 
+  // Escopo por papel (issue #11, US4): o profissional vê e opera apenas a
+  // própria agenda — o id vem do vínculo e `?profissional` forjado é ignorado
+  // no servidor (sem vazamento cross-professional).
+  const scope = resolveAgendaScope(
+    membership.role,
+    membership.professionalId,
+    singleParam(params.profissional),
+  );
+
+  if (scope.unlinked) {
+    return (
+      <section className={styles.page}>
+        <h1>Agenda</h1>
+        <ErrorState
+          title="Sua conta não está vinculada a um profissional"
+          description="Peça a um administrador da empresa para vincular seu login a um profissional da equipe (área Equipe)."
+        />
+      </section>
+    );
+  }
+
   // Parâmetros validados contra o catálogo: id forjado no filtro nunca
   // chega ao motor (o banco também valida, aqui é UX).
   const requestedServiceId = singleParam(params.servico);
@@ -75,15 +97,18 @@ async function AgendaContent({ membership, params }: AgendaContentProps) {
   const professionals = service
     ? await listProfessionalsForService(tenantId, service.id)
     : [];
-  const requestedProfessionalId = singleParam(params.profissional);
-  const professional = professionals.find((entry) => entry.id === requestedProfessionalId) ?? null;
+  const professional =
+    scope.professionalId && professionals.find((entry) => entry.id === scope.professionalId)
+      ? professionals.find((entry) => entry.id === scope.professionalId)!
+      : null;
 
   return (
     <section className={styles.page}>
-      <h1>Agenda</h1>
+      <h1>{scope.forced ? "Sua agenda" : "Agenda"}</h1>
       <p className={styles.intro}>
-        Horários efetivamente disponíveis, calculados no expediente da empresa
-        ativa — descontando pausas, folgas, bloqueios e reservas.
+        {scope.forced
+          ? "Seus horários efetivamente disponíveis, calculados no expediente da empresa ativa."
+          : "Horários efetivamente disponíveis, calculados no expediente da empresa ativa — descontando pausas, folgas, bloqueios e reservas."}
       </p>
 
       <form method="get" className={styles.filters}>
@@ -143,7 +168,9 @@ async function AgendaContent({ membership, params }: AgendaContentProps) {
           <SlotsSection
             tenantId={membership.tenantId}
             serviceId={service.id}
-            professionalId={professional?.id ?? null}
+            // Papel professional: id do vínculo, mesmo que não apareça na lista
+            // de habilitações do serviço (slots próprios, sem nome duplicado).
+            professionalId={scope.forced ? scope.professionalId : (professional?.id ?? null)}
             showProfessionalName={!professional}
             professionals={professionals}
             settings={settings}

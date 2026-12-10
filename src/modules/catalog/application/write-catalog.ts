@@ -1,14 +1,29 @@
-// Application — escritas de gestão do catálogo (issue #9, T3). Sem DELETE em
-// services (arquivar é update de archived_at; histórico de reservas preservado
-// por snapshot). `archived_at` só muda via archiveService/restoreService.
-// As policies services_insert/update_front e professional_services_* já
-// concedem admin/recepção no banco (RLS é a verdade; aqui é camada de app).
-import type { ServiceInsert, ServiceUpdate } from "../infrastructure/database.types";
-import { ServiceStateError, type ServiceInput } from "../domain/catalog";
+// Application — escritas de gestão do catálogo (issues #9 e #11). Sem DELETE
+// em services (arquivar é update de archived_at; histórico de reservas
+// preservado por snapshot) nem em professionals (desativar é update de
+// active para false; reservas e habilitações preservados — soft-disable).
+// `archived_at` só muda via archiveService/restoreService. As policies
+// services_insert/update_front, professionals_insert/update_admin e
+// professional_services_* já concedem os papéis no banco (RLS é a verdade;
+// aqui é camada de app).
+import type {
+  ProfessionalInsert,
+  ProfessionalUpdate,
+  ServiceInsert,
+  ServiceUpdate,
+} from "../infrastructure/database.types";
+import {
+  ProfessionalStateError,
+  ServiceStateError,
+  type ProfessionalInput,
+  type ServiceInput,
+} from "../domain/catalog";
 import { createCatalogClient } from "../infrastructure/catalog-gateway";
 
+/** `code` traz o SQLSTATE do PostgREST (ex.: P0002, 23505) para traduzir
+ * erros orientados das RPCs de vínculo sem vazar detalhes do banco. */
 interface WriteResult {
-  error: { message: string } | null;
+  error: { message: string; code?: string } | null;
 }
 
 interface SingleReadResult<Row> {
@@ -130,5 +145,128 @@ export async function setServiceProfessionals(
   })) as unknown as WriteResult;
   if (error) {
     throw new Error(`Não foi possível salvar as habilitações: ${error.message}`);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Profissionais (issue #11) — CRUD admin; desativar é soft-disable
+// ---------------------------------------------------------------------------
+
+/** Erros orientados do banco (mensagem autoral, SQLSTATE conhecido). */
+function orientedMembershipError(error: { message: string; code?: string }): boolean {
+  return error.code === "P0002" || error.code === "23505";
+}
+
+/** Cria o profissional da agenda (ativo por padrão) e devolve o id gerado. */
+export async function createProfessional(tenantId: string, input: ProfessionalInput): Promise<string> {
+  const id = crypto.randomUUID();
+  const client = await createCatalogClient();
+
+  const payload: ProfessionalInsert = {
+    id,
+    tenant_id: tenantId,
+    name: input.name,
+  };
+
+  const { error } = (await client.from("professionals").insert(payload)) as unknown as WriteResult;
+  if (error) {
+    throw new Error(`Não foi possível criar o profissional: ${error.message}`);
+  }
+  return id;
+}
+
+/**
+ * Renomeia o profissional. Id inexistente na empresa é erro de negócio
+ * (ProfessionalStateError) — nunca update mudo.
+ */
+export async function updateProfessional(
+  tenantId: string,
+  professionalId: string,
+  input: ProfessionalInput,
+): Promise<void> {
+  const client = await createCatalogClient();
+
+  const current = (await client
+    .from("professionals")
+    .select("id")
+    .eq("tenant_id", tenantId)
+    .eq("id", professionalId)
+    .maybeSingle()) as unknown as SingleReadResult<{ id: string }>;
+
+  if (current.error) {
+    throw new Error(`Não foi possível carregar o profissional: ${current.error.message}`);
+  }
+  if (!current.data) {
+    throw new ProfessionalStateError(
+      "Profissional não encontrado nesta empresa. Atualize a lista e tente de novo.",
+    );
+  }
+
+  const payload: ProfessionalUpdate = { name: input.name };
+  const { error } = (await client
+    .from("professionals")
+    .update(payload)
+    .eq("tenant_id", tenantId)
+    .eq("id", professionalId)) as unknown as WriteResult;
+  if (error) {
+    throw new Error(`Não foi possível salvar o profissional: ${error.message}`);
+  }
+}
+
+/** Ativa/desativa o profissional (idempotente). Desativar tira da agenda e das
+ * opções de habilitação sem apagar nada — reservas e vínculos preservados. */
+export async function setProfessionalActive(
+  tenantId: string,
+  professionalId: string,
+  active: boolean,
+): Promise<void> {
+  const client = await createCatalogClient();
+  const { error } = (await client
+    .from("professionals")
+    .update({ active })
+    .eq("tenant_id", tenantId)
+    .eq("id", professionalId)) as unknown as WriteResult;
+  if (error) {
+    throw new Error(`Não foi possível atualizar o status do profissional: ${error.message}`);
+  }
+}
+
+/**
+ * Vincula uma conta Auth EXISTENTE (por e-mail) como login do profissional —
+ * RPC SECURITY DEFINER link_professional_membership (valida admin no banco).
+ * E-mail sem conta/duplicidade chegam como ProfessionalStateError orientada.
+ */
+export async function linkProfessionalMembership(
+  tenantId: string,
+  professionalId: string,
+  email: string,
+): Promise<void> {
+  const client = await createCatalogClient();
+  const { error } = (await client.rpc("link_professional_membership", {
+    p_tenant_id: tenantId,
+    p_professional_id: professionalId,
+    p_email: email,
+  })) as unknown as WriteResult;
+  if (error) {
+    if (orientedMembershipError(error)) {
+      throw new ProfessionalStateError(error.message);
+    }
+    throw new Error(`Não foi possível vincular a conta: ${error.message}`);
+  }
+}
+
+/** Remove o login do profissional (idempotente): o profissional permanece na
+ * agenda; a conta perde o acesso ao portal daquela empresa. */
+export async function unlinkProfessionalMembership(
+  tenantId: string,
+  professionalId: string,
+): Promise<void> {
+  const client = await createCatalogClient();
+  const { error } = (await client.rpc("unlink_professional_membership", {
+    p_tenant_id: tenantId,
+    p_professional_id: professionalId,
+  })) as unknown as WriteResult;
+  if (error) {
+    throw new Error(`Não foi possível desvincular a conta: ${error.message}`);
   }
 }

@@ -46,12 +46,34 @@ export interface ServiceDetail extends ServiceAdminSummary {
   enabledProfessionalIds: string[];
 }
 
+/** Profissional validado, pronto para escrita (create/update). */
+export interface ProfessionalInput {
+  name: string;
+}
+
+/** Linha de gestão da equipe: profissional + login vinculado (issue #11). */
+export interface ProfessionalAdminSummary {
+  id: string;
+  name: string;
+  /** Inativar é soft-disable: sai da agenda/habilitações, histórico preservado. */
+  active: boolean;
+  /** E-mail da conta Auth vinculada (membership role professional); null = sem login. */
+  linkedUserEmail: string | null;
+}
+
 /**
  * Erro de negócio (estado inválido da entidade — ex.: editar serviço
  * arquivado), distinto de falha de infraestrutura. A UI traduz a mensagem
  * sem expor detalhes do banco.
  */
 export class ServiceStateError extends Error {}
+
+/**
+ * Erro de negócio do cadastro de profissionais (issue #11): profissional
+ * inexistente na empresa ou mensagem orientada da RPC de vínculo (e-mail sem
+ * conta, duplicidade). A UI mostra a mensagem sem expor detalhes do banco.
+ */
+export class ProfessionalStateError extends Error {}
 
 /** Parâmetros de oferta da empresa (fuso e políticas do motor de slots). */
 export interface TenantSchedulingSettings {

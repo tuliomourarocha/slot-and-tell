@@ -4,7 +4,7 @@
 //   nome trim 1–120 · descrição opcional ≤500 · duração int 1–1440 ·
 //   preço "45,90" | "45.90" | "4590" (centavos) → int 0–10.000.000,
 //   rejeitando formas ambíguas ("1.234,56") com mensagem que orienta.
-import type { ServiceInput } from "../domain/catalog";
+import type { ProfessionalInput, ServiceInput } from "../domain/catalog";
 
 export interface ServiceFormRaw {
   name: string;
@@ -115,6 +115,27 @@ function parsePriceField(raw: string): ParsedField<number> {
   if (MANY_DECIMALS.test(value)) return { value: 0, error: PRICE_DECIMALS };
 
   return { value: 0, error: PRICE_FORMAT };
+}
+
+export const PROFESSIONAL_NAME_MAX = 120;
+
+const PROFESSIONAL_NAME_EMPTY = "Informe o nome do profissional (ex.: Ana Souza).";
+const PROFESSIONAL_NAME_TOO_LONG = `O nome pode ter até ${PROFESSIONAL_NAME_MAX} caracteres. Encurte e tente de novo.`;
+
+export type ProfessionalFieldErrors = { name?: string };
+
+export type ParsedProfessional =
+  | { ok: true; value: ProfessionalInput }
+  | { ok: false; errors: ProfessionalFieldErrors };
+
+/** Valida o nome do profissional (issue #11): trim, 1–120 caracteres. */
+export function parseProfessionalInput(name: string): ParsedProfessional {
+  const trimmed = name.trim();
+  if (trimmed.length === 0) return { ok: false, errors: { name: PROFESSIONAL_NAME_EMPTY } };
+  if (trimmed.length > PROFESSIONAL_NAME_MAX) {
+    return { ok: false, errors: { name: PROFESSIONAL_NAME_TOO_LONG } };
+  }
+  return { ok: true, value: { name: trimmed } };
 }
 
 /** Valida o formulário completo; devolve erros por campo ou o valor pronto. */

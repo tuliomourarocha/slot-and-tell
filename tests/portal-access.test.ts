@@ -10,6 +10,7 @@ import {
   decidePortalAccess,
   PORTAL_AREAS,
   resolveActiveTenant,
+  resolveAgendaScope,
   type Membership,
 } from "@/modules/auth";
 
@@ -119,5 +120,45 @@ describe("decisão de acesso ao portal (guarda servidor)", () => {
   it("papel com permissão → ok com vínculo e papel", () => {
     const decision = decidePortalAccess({ ...input, areaId: "agenda" });
     expect(decision).toEqual({ status: "ok", membership: clinica, role: "admin" });
+  });
+});
+
+describe("escopo de agenda por papel (issue #11, US4)", () => {
+  const forged = "99999999-9999-4999-8999-999999999999";
+
+  it("profissional com vínculo: agenda forçada ao próprio id — param forjado ignorado", () => {
+    const scope = resolveAgendaScope("professional", barbearia.professionalId, forged);
+    expect(scope).toEqual({
+      professionalId: barbearia.professionalId,
+      forced: true,
+      unlinked: false,
+    });
+  });
+
+  it("profissional sem param: escopo continua o próprio vínculo", () => {
+    const scope = resolveAgendaScope("professional", barbearia.professionalId, null);
+    expect(scope).toEqual({
+      professionalId: barbearia.professionalId,
+      forced: true,
+      unlinked: false,
+    });
+  });
+
+  it("profissional sem vínculo de agenda: estado unlinked (ErrorState orienta admin)", () => {
+    const scope = resolveAgendaScope("professional", null, forged);
+    expect(scope).toEqual({ professionalId: null, forced: false, unlinked: true });
+  });
+
+  it("admin e recepção: param opcional respeitado (ver todos ou filtrar)", () => {
+    expect(resolveAgendaScope("admin", null, forged)).toEqual({
+      professionalId: forged,
+      forced: false,
+      unlinked: false,
+    });
+    expect(resolveAgendaScope("receptionist", null, null)).toEqual({
+      professionalId: null,
+      forced: false,
+      unlinked: false,
+    });
   });
 });
