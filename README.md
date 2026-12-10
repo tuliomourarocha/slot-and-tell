@@ -84,6 +84,7 @@ Migrations versionadas em `supabase/migrations/` e seed de desenvolvimento em `s
 | `customers` | Nome opcional, contato E.164 único por empresa |
 | `appointments` | Reservas em `timestamptz` com `tstzrange '[)'`, snapshots de serviço e exclusão GiST contra overlap de reservas ativas (`pending`/`confirmed`) |
 | `list_available_slots()` / `available_windows()` | Motor de disponibilidade (issue #7): slots efetivamente disponíveis — passo alinhado ao relógio local, antecedência mínima, horizonte em dias locais; fonte única para portal e agente |
+| `set_service_professionals()` | Gestão do catálogo (issue #9): substituição atômica das habilitações de um serviço (delete + insert na mesma transação). `security invoker` — RLS de `professional_services` valida o papel e FKs compostas isolam a empresa |
 | `audit_events` | Trilha append-only de mutações |
 
 Isolamento entre tenants é garantido no banco por FKs compostas `(tenant_id, id)`: uma reserva ou vínculo jamais referencia cliente, profissional ou serviço de outra empresa.
