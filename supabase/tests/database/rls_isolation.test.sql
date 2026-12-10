@@ -79,8 +79,8 @@ select ok(
 select is(
   (select count(*)::int from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and p.prosecdef),
-  4,
-  'exatamente 4 funções privilegiadas são SECURITY DEFINER (3 helpers da issue #3 + list_my_memberships da issue #2)'
+  7,
+  'exatamente 7 funções privilegiadas são SECURITY DEFINER (3 helpers da issue #3 + list_my_memberships da issue #2 + 3 RPCs de vínculo da issue #11; set_service_professionals da issue #9 é security invoker)'
 );
 
 select is(

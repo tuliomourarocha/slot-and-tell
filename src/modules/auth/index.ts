@@ -5,6 +5,7 @@ export const MODULE_NAME = "auth" as const;
 // Domínio
 export { ROLES, ROLE_LABELS, type Role, isRole, parseRole } from "./domain/role";
 export type { Membership } from "./domain/membership";
+export { resolveAgendaScope, type AgendaScope } from "./domain/agenda-scope";
 export {
   PORTAL_AREAS,
   areasForRole,

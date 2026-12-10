@@ -16,6 +16,7 @@ import type {
   TenantSettingsRow,
 } from "../infrastructure/database.types";
 import type {
+  ProfessionalAdminSummary,
   ProfessionalSummary,
   ServiceAdminSummary,
   ServiceDetail,
@@ -194,4 +195,72 @@ export async function listTenantProfessionals(tenantId: string): Promise<Profess
     throw new Error(`Não foi possível carregar a equipe: ${error.message}`);
   }
   return (data ?? []).map((row) => ({ id: row.id, name: row.name }));
+}
+
+/** Linha do RPC de vínculos (issue #11, T1). */
+interface ProfessionalMembershipRow {
+  professional_id: string;
+  user_id: string;
+  email: string | null;
+}
+
+/**
+ * Profissionais da empresa (ativos e inativos), para a área Equipe. Com
+ * `includeLinkedEmails` (padrão — admin) cruza o e-mail do login vinculado via
+ * RPC SECURITY DEFINER list_professional_memberships, admin-only no banco.
+ * Recepção lê a lista sem dados de vínculo (skip do RPC — o banco rejeitaria
+ * com 'assert_tenant_role'): null é "não consultado", a UI omite a linha.
+ */
+export interface ProfessionalManagementOptions {
+  /** Admin lê os e-mails dos vínculos; recepção opta por false. */
+  includeLinkedEmails?: boolean;
+}
+
+export async function listProfessionalsForManagement(
+  tenantId: string,
+  options: ProfessionalManagementOptions = {},
+): Promise<ProfessionalAdminSummary[]> {
+  const includeLinkedEmails = options.includeLinkedEmails ?? true;
+  const client = await createCatalogClient();
+
+  const { data, error } = (await client
+    .from("professionals")
+    .select("id, tenant_id, name, active")
+    .eq("tenant_id", tenantId)
+    .order("name")) as unknown as ReadResult<ProfessionalRow>;
+  if (error) {
+    throw new Error(`Não foi possível carregar a equipe: ${error.message}`);
+  }
+
+  const asSummary = (linkedUserEmail: string | null): ((row: ProfessionalRow) => ProfessionalAdminSummary) =>
+    (row) => ({
+      id: row.id,
+      name: row.name,
+      active: row.active,
+      linkedUserEmail,
+    });
+
+  if (!includeLinkedEmails) {
+    return (data ?? []).map(asSummary(null));
+  }
+
+  const links = (await client.rpc("list_professional_memberships", {
+    p_tenant_id: tenantId,
+  })) as unknown as {
+    data: ProfessionalMembershipRow[] | null;
+    error: { message: string } | null;
+  };
+  if (links.error) {
+    throw new Error(`Não foi possível carregar os vínculos da equipe: ${links.error.message}`);
+  }
+
+  const emailByProfessionalId = new Map(
+    (links.data ?? []).map((row) => [row.professional_id, row.email]),
+  );
+  return (data ?? []).map((row) => ({
+    id: row.id,
+    name: row.name,
+    active: row.active,
+    linkedUserEmail: emailByProfessionalId.get(row.id) ?? null,
+  }));
 }

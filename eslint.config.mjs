@@ -70,6 +70,7 @@ const config = [
       "coverage/**",
       "next-env.d.ts",
       ".opencode/**",
+      ".codex/**",
       "hooks/**",
       "supabase/.temp/**",
     ],

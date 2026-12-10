@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   getTenantSchedulingSettings,
   listActiveServices,
+  listProfessionalsForManagement,
   listProfessionalsForService,
 } from "@/modules/catalog";
 
@@ -11,11 +12,12 @@ import {
 // o resultado enfileirado por chamada de `.from(tabela)`.
 const mocks = vi.hoisted(() => ({
   from: vi.fn(),
+  rpc: vi.fn(),
 }));
 
 vi.mock("@/modules/auth", () => ({
   MODULE_NAME: "auth",
-  createSupabaseServerClient: vi.fn(async () => ({ from: mocks.from })),
+  createSupabaseServerClient: vi.fn(async () => ({ from: mocks.from, rpc: mocks.rpc })),
 }));
 
 interface AppliedFilter {
@@ -175,5 +177,87 @@ describe("catalog · leituras mínimas (somente SELECT via RLS)", () => {
     const settings = await getTenantSchedulingSettings("tenant-1");
 
     expect(settings).toBeNull();
+  });
+});
+
+describe("listProfessionalsForManagement (issue #11)", () => {
+  beforeEach(() => {
+    mocks.from.mockReset();
+    mocks.rpc.mockReset();
+  });
+
+  it("lê profissionais (ativos e inativos) e cruza e-mails do RPC de vínculos", async () => {
+    mocks.from.mockImplementation(() =>
+      makeBuilder(
+        {
+          data: [
+            { id: "pro-1", tenant_id: "tenant-1", name: "Ana", active: true },
+            { id: "pro-2", tenant_id: "tenant-1", name: "Bruno", active: false },
+          ],
+          error: null,
+        },
+        [],
+      ),
+    );
+    mocks.rpc.mockResolvedValue({
+      data: [{ professional_id: "pro-2", user_id: "u2", email: "bruno@empresa.com" }],
+      error: null,
+    });
+
+    const result = await listProfessionalsForManagement("tenant-1");
+
+    expect(result).toEqual([
+      { id: "pro-1", name: "Ana", active: true, linkedUserEmail: null },
+      { id: "pro-2", name: "Bruno", active: false, linkedUserEmail: "bruno@empresa.com" },
+    ]);
+    expect(mocks.from).toHaveBeenCalledWith("professionals");
+    expect(mocks.rpc).toHaveBeenCalledWith("list_professional_memberships", {
+      p_tenant_id: "tenant-1",
+    });
+  });
+
+  it("recepção (includeLinkedEmails: false) não chama o RPC admin-only de vínculos", async () => {
+    mocks.from.mockImplementation(() =>
+      makeBuilder(
+        {
+          data: [
+            { id: "pro-1", tenant_id: "tenant-1", name: "Ana", active: true },
+            { id: "pro-2", tenant_id: "tenant-1", name: "Bruno", active: false },
+          ],
+          error: null,
+        },
+        [],
+      ),
+    );
+    mocks.rpc.mockResolvedValue({ data: null, error: { message: "assert_tenant_role negou" } });
+
+    const result = await listProfessionalsForManagement("tenant-1", {
+      includeLinkedEmails: false,
+    });
+
+    expect(result).toEqual([
+      { id: "pro-1", name: "Ana", active: true, linkedUserEmail: null },
+      { id: "pro-2", name: "Bruno", active: false, linkedUserEmail: null },
+    ]);
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it("falha de leitura da equipe propaga erro com contexto", async () => {
+    mocks.from.mockImplementation(() =>
+      makeBuilder({ data: null, error: { message: "rls negou" } }, []),
+    );
+
+    await expect(listProfessionalsForManagement("tenant-1")).rejects.toThrow(
+      "Não foi possível carregar a equipe: rls negou",
+    );
+  });
+
+  it("falha do RPC de vínculos propaga erro com contexto", async () => {
+    mocks.from.mockImplementation(() => makeBuilder({ data: [], error: null }, []));
+    mocks.rpc.mockResolvedValue({ data: null, error: { message: "acesso negado" } });
+
+    await expect(listProfessionalsForManagement("tenant-1")).rejects.toThrow(
+      "Não foi possível carregar os vínculos da equipe: acesso negado",
+    );
   });
 });
